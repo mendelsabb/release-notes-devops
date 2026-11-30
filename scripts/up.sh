@@ -118,8 +118,11 @@ ensure_secrets() {
 
 # helm_install <release> <namespace> <repo-url> <chart> <version> <values-file>
 helm_install() {
+  # $7.. are extra values files (e.g. the SLO rules for Prometheus).
+  local extra=() f
+  for f in "${@:7}"; do extra+=(-f "$f"); done
   h upgrade --install "$1" "$4" --repo "$3" --version "$5" \
-    --namespace "$2" -f "$6" --wait --timeout 10m >"$LOG_DIR/helm-$1.log" 2>&1
+    --namespace "$2" -f "$6" "${extra[@]}" --wait --timeout 10m >"$LOG_DIR/helm-$1.log" 2>&1
 }
 
 install_platform() {
@@ -130,7 +133,7 @@ install_platform() {
     "$ARGOCD_CHART_VERSION" "$ROOT/infrastructure/argocd/values.yaml" &
   pids+=($!) names+=(argocd)
   helm_install prometheus monitoring https://prometheus-community.github.io/helm-charts prometheus \
-    "$PROMETHEUS_CHART_VERSION" "$mon/prometheus-values.yaml" &
+    "$PROMETHEUS_CHART_VERSION" "$mon/prometheus-values.yaml" "$mon/prometheus-slo-values.yaml" &
   pids+=($!) names+=(prometheus)
   helm_install loki monitoring https://grafana.github.io/helm-charts loki \
     "$LOKI_CHART_VERSION" "$mon/loki-values.yaml" &

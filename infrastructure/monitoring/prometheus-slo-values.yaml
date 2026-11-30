@@ -1,0 +1,100 @@
+# SLOs for the Release Notes API, loaded into the Prometheus server as rule files
+# (second values file for the prometheus chart, see scripts/up.sh).
+#
+# SLI: user-facing requests only (route /api/releases). Probes, /metrics and the UI
+# shell are excluded so a healthy-but-idle pod cannot hide real errors.
+#   availability SLO: 99.5% of requests are not 5xx, over 30 days (error budget 0.5%)
+#   latency SLO:      p95 under 250 ms
+# Alerts use multi-window, multi-burn-rate (Google SRE workbook, ch. 5):
+#   fast burn: 14.4x budget over 1h AND 5m  -> 2% of the monthly budget in 1h  -> page
+#   slow burn:  6x  budget over 6h AND 30m  -> 5% of the monthly budget in 6h  -> ticket
+# Alertmanager is disabled in the local stack; firing alerts are visible in the
+# Prometheus UI (/alerts). Routing to a pager is a production concern (DECISIONS.md).
+# Unit tests: tests/monitoring/slo-rules.test.yaml, run by scripts/check-rules.sh.
+serverFiles:
+  recording_rules.yml:
+    groups:
+      - name: release-notes-sli
+        interval: 30s
+        rules:
+          - record: namespace:release_notes_requests:rate5m
+            expr: sum by (namespace) (rate(http_requests_total{route="/api/releases"}[5m]))
+          - record: namespace:release_notes_errors:ratio_rate5m
+            expr: |
+              sum by (namespace) (rate(http_requests_total{route="/api/releases",status=~"5.."}[5m]))
+              /
+              sum by (namespace) (rate(http_requests_total{route="/api/releases"}[5m]))
+          - record: namespace:release_notes_errors:ratio_rate30m
+            expr: |
+              sum by (namespace) (rate(http_requests_total{route="/api/releases",status=~"5.."}[30m]))
+              /
+              sum by (namespace) (rate(http_requests_total{route="/api/releases"}[30m]))
+          - record: namespace:release_notes_errors:ratio_rate1h
+            expr: |
+              sum by (namespace) (rate(http_requests_total{route="/api/releases",status=~"5.."}[1h]))
+              /
+              sum by (namespace) (rate(http_requests_total{route="/api/releases"}[1h]))
+          - record: namespace:release_notes_errors:ratio_rate6h
+            expr: |
+              sum by (namespace) (rate(http_requests_total{route="/api/releases",status=~"5.."}[6h]))
+              /
+              sum by (namespace) (rate(http_requests_total{route="/api/releases"}[6h]))
+          - record: namespace:release_notes_latency:p95_5m
+            expr: |
+              histogram_quantile(0.95,
+                sum by (namespace, le) (rate(http_request_duration_seconds_bucket{route="/api/releases"}[5m])))
+
+  alerting_rules.yml:
+    groups:
+      - name: release-notes-slo
+        rules:
+          - alert: ReleaseNotesErrorBudgetFastBurn
+            expr: |
+              namespace:release_notes_errors:ratio_rate1h > (14.4 * 0.005)
+              and
+              namespace:release_notes_errors:ratio_rate5m > (14.4 * 0.005)
+            for: 2m
+            labels:
+              severity: page
+              slo: availability
+            annotations:
+              summary: "{{ $labels.namespace }}: Release Notes is burning its error budget 14x too fast"
+              description: >-
+                {{ $value | humanizePercentage }} of /api/releases requests failed over the last 5m.
+                At this rate 2% of the 30-day budget is gone within an hour.
+              runbook: docs/operations.md#troubleshooting
+
+          - alert: ReleaseNotesErrorBudgetSlowBurn
+            expr: |
+              namespace:release_notes_errors:ratio_rate6h > (6 * 0.005)
+              and
+              namespace:release_notes_errors:ratio_rate30m > (6 * 0.005)
+            for: 15m
+            labels:
+              severity: ticket
+              slo: availability
+            annotations:
+              summary: "{{ $labels.namespace }}: Release Notes error rate is eating the monthly budget"
+              description: "{{ $value | humanizePercentage }} errors over 30m, sustained over 6h."
+              runbook: docs/operations.md#troubleshooting
+
+          - alert: ReleaseNotesLatencyP95High
+            expr: namespace:release_notes_latency:p95_5m > 0.25
+            for: 10m
+            labels:
+              severity: ticket
+              slo: latency
+            annotations:
+              summary: "{{ $labels.namespace }}: p95 latency above 250 ms for 10m"
+              description: "p95 is {{ $value | humanizeDuration }}."
+              runbook: docs/operations.md#troubleshooting
+
+          - alert: ReleaseNotesNoAvailableReplicas
+            expr: kube_deployment_status_replicas_available{deployment="release-notes"} < 1
+            for: 2m
+            labels:
+              severity: page
+            annotations:
+              summary: "{{ $labels.namespace }}: no Ready Release Notes pods"
+              description: "The Deployment has had zero available replicas for 2 minutes."
+              runbook: docs/operations.md#troubleshooting

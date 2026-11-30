@@ -117,6 +117,16 @@ def test_password_is_never_rendered(no_db_settings):
     assert "hunter2-secret" not in config
 
 
+def test_sslmode_is_passed_to_the_driver_only_when_set():
+    assert Settings(db_sslmode="verify-full").sqlalchemy_url.query == {"sslmode": "verify-full"}
+    assert Settings().sqlalchemy_url.query == {}
+
+
+def test_sslmode_is_read_from_the_environment(monkeypatch):
+    monkeypatch.setenv("DATABASE_SSLMODE", "require")
+    assert Settings.from_env().db_sslmode == "require"
+
+
 def test_exceptions_are_logged_as_json(no_db_settings):
     try:
         raise ValueError("boom")

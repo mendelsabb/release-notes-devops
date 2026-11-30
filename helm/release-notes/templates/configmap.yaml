@@ -10,7 +10,10 @@ data:
   PORT: {{ .Values.app.port | quote }}
   GRACEFUL_TIMEOUT: {{ .Values.shutdown.gracefulTimeoutSeconds | quote }}
   DATABASE_HOST: {{ include "release-notes.dbHost" . | quote }}
-  DATABASE_PORT: "5432"
+  DATABASE_PORT: {{ ternary .Values.database.external.port 5432 (ne .Values.database.external.host "") | quote }}
+  {{- if .Values.database.external.host }}
+  DATABASE_SSLMODE: {{ .Values.database.external.sslMode | quote }}
+  {{- end }}
   DATABASE_NAME: {{ .Values.database.name | quote }}
   DB_POOL_SIZE: {{ .Values.app.dbPoolSize | quote }}
   DB_MAX_OVERFLOW: {{ .Values.app.dbMaxOverflow | quote }}

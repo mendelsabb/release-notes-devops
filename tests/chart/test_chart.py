@@ -149,3 +149,27 @@ def test_rendering_fails_without_an_image():
     )  # fmt: skip
     assert result.returncode != 0
     assert "image.digest or image.tag must be set" in result.stderr
+
+
+def test_external_database_replaces_in_cluster_postgres():
+    # Managed database (RDS on AWS): no StatefulSet/Service/NetworkPolicy for
+    # Postgres, the app points at the external host with TLS required.
+    objs = render(
+        "prod",
+        "--set", "database.external.host=release-notes.abc123.eu-west-1.rds.amazonaws.com",
+        "--set", "database.external.sslMode=verify-full",
+    )  # fmt: skip
+    assert not [k for k in objs if k[1] == "release-notes-db"]
+    data = objs[("ConfigMap", "release-notes-config")]["data"]
+    assert data["DATABASE_HOST"] == "release-notes.abc123.eu-west-1.rds.amazonaws.com"
+    assert data["DATABASE_PORT"] == "5432"
+    assert data["DATABASE_SSLMODE"] == "verify-full"
+    # Credentials still come only from the Secret.
+    assert not [k for k in objs if k[0] == "Secret"]
+
+
+def test_in_cluster_database_is_the_default(objs):
+    data = objs[("ConfigMap", "release-notes-config")]["data"]
+    assert data["DATABASE_HOST"] == "release-notes-db"
+    assert "DATABASE_SSLMODE" not in data
+    assert ("StatefulSet", "release-notes-db") in objs

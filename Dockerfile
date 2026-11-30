@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # ---- build stage: resolve and install locked dependencies into a venv ----------
-FROM python:3.12.15-slim AS build
+FROM python:3.12.16-slim AS build
 
 COPY --from=ghcr.io/astral-sh/uv:0.12.6 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
@@ -17,7 +17,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # ---- runtime stage: just the interpreter, the venv and the app -----------------
 # No uv, compilers or package caches end up here.
-FROM python:3.12.15-slim AS runtime
+FROM python:3.12.16-slim AS runtime
 
 ARG APP_VERSION=dev
 ARG GIT_SHA=unknown
@@ -31,8 +31,11 @@ LABEL org.opencontainers.image.title="release-notes" \
 # libpq from Debian (patched with the OS) instead of the psycopg[binary] wheel,
 # which vendors its own libpq/OpenSSL/pcre2 that OS updates never reach.
 # Versions follow the pinned base image's Debian release; not pinned individually.
-# hadolint ignore=DL3008
+# `upgrade` pulls Debian security fixes released after the base image was built,
+# so the Trivy gate in CI doesn't wait for an upstream image rebuild.
+# hadolint ignore=DL3008,DL3005
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends libpq5 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 app \

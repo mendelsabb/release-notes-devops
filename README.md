@@ -16,7 +16,7 @@ is the point.
 | Zero-downtime rollouts | surge-only rollout, DB-aware readiness, preStop + graceful drain, in-cluster traffic generator | **0 failed of 6,004** requests during a release, **0 of 24,001** through a failed release and its rollback |
 | CI/CD and supply chain | lint → 69 tests → manifest validation → Trivy → multi-arch build with SBOM + provenance → **keyless cosign signature** → digest commit | [ci.yml](.github/workflows/ci.yml) |
 | Infrastructure as code (AWS) | Terraform: VPC, EKS, RDS PostgreSQL per environment, External Secrets from Secrets Manager, GitHub OIDC (no keys), budget alerts | [infrastructure/aws](infrastructure/aws/README.md) (validated + security-scanned, not applied) |
-| Configuration management | Ansible role that enforces an OS baseline (SSH, sudo, auditd, kernel, journald, auto security updates) on RHEL 9 nodes | applied to Rocky Linux 9 twice in CI: second run **changed=0** |
+| Configuration management | Ansible role that enforces an OS baseline (SSH, sudo, auditd, kernel, journald, auto security updates) on RHEL 9 nodes | applied to Rocky Linux 9 twice by `make ansible-test` (also a CI step): second run **changed=0** |
 | Observability and SLOs | Prometheus, Grafana, Loki/Alloy; 99.5% availability SLO with multi-window burn-rate alerts, p95 latency SLO | promtool unit tests in CI |
 | Security | restricted Pod Security, read-only rootfs, non-root, NetworkPolicy, secrets never in Git, pinned actions and images | [chart policy tests](tests/chart/test_chart.py) |
 

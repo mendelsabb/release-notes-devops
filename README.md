@@ -29,6 +29,8 @@ is the point.
   commit digest). Build once, promote the same digest to prod by pull request, and roll back by
   restoring the previous digest.
 
+![Grafana: prod under 40 req/s of in-cluster traffic, 4 replicas, 0% 5xx, p95 ~25 ms, pods per version during scale-up](docs/grafana-dashboard.jpg)
+
 **Reviewer path** (no push access to this repository needed):
 
 ```bash

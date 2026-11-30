@@ -137,6 +137,13 @@ promtool 3.5.0 (container), Trivy 0.67.2 (container), kubeconform 0.7.0 (contain
 | AWS stack | `make validate-aws` | `terraform fmt -check` and `validate` pass; Trivy config scan of the Terraform including module internals: **0 unaccepted HIGH/CRITICAL** (2 accepted with reasons: EKS public endpoint limited to `api_allowed_cidrs`, node egress via NAT); bootstrap chart 7 objects + app chart with AWS parameters: **19 resources valid** against Kubernetes 1.33 + Argo CD and External Secrets CRD schemas |
 | Workflow | actionlint 1.7.7 | clean after adding the `platform` job and keyless cosign signing |
 
+**Full stack re-run with the additions** (`make up GITOPS_MODE=local` from a fresh kind cluster, then
+`make e2e`): both environments Synced/Healthy and serving 1.2.0; **39/39 checks passed**, including
+the new one that the 4 SLO alerting rules are loaded in Prometheus (proves the second values file
+reaches the chart through `helm_install`). A 180 s traffic run against prod right after: **7,200
+requests, 0 failed**, p95 26.2 ms (screenshot: `docs/grafana-dashboard.jpg`). Grafana was mapped to
+host port 3333 for this run only because 3000 was taken on the machine.
+
 **Not executed:** `terraform apply` (no AWS account is used by this repository; see
 `infrastructure/aws/README.md` for the apply/destroy procedure and cost) and the cosign signing
 step, which runs only on GitHub Actions for pushes to `main`.

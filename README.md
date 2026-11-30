@@ -1,16 +1,33 @@
-# Release Notes
+# Release Notes: a GitOps platform with measured zero-downtime delivery
 
-A tiny internal service for recording what shipped in each release. It runs the way a production
-service would: containerised, deployed to Kubernetes by GitOps, observable, and rolled out without
-downtime.
+[![CI](https://github.com/mendelsabb/release-notes-devops/actions/workflows/ci.yml/badge.svg)](https://github.com/mendelsabb/release-notes-devops/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A small internal service ("what shipped in each release"), run end to end the way a platform team
+would run a production service: built once, signed, deployed by GitOps, observed against SLOs, and
+rolled out and back without dropping requests. The app is deliberately tiny; the platform around it
+is the point.
+
+**What this shows**
+
+| Area | In this repo | Proof |
+|---|---|---|
+| GitOps delivery | Argo CD root app → ApplicationSet, one Helm chart for every environment, promote/rollback by pull request, build once / deploy the same digest | [verification](docs/verification.md#bootstrap) |
+| Zero-downtime rollouts | surge-only rollout, DB-aware readiness, preStop + graceful drain, in-cluster traffic generator | **0 failed of 6,004** requests during a release, **0 of 24,001** through a failed release and its rollback |
+| CI/CD and supply chain | lint → 69 tests → manifest validation → Trivy → multi-arch build with SBOM + provenance → **keyless cosign signature** → digest commit | [ci.yml](.github/workflows/ci.yml) |
+| Infrastructure as code (AWS) | Terraform: VPC, EKS, RDS PostgreSQL per environment, External Secrets from Secrets Manager, GitHub OIDC (no keys), budget alerts | [infrastructure/aws](infrastructure/aws/README.md) (validated + security-scanned, not applied) |
+| Configuration management | Ansible role that enforces an OS baseline (SSH, sudo, auditd, kernel, journald, auto security updates) on RHEL 9 nodes | applied to Rocky Linux 9 twice in CI: second run **changed=0** |
+| Observability and SLOs | Prometheus, Grafana, Loki/Alloy; 99.5% availability SLO with multi-window burn-rate alerts, p95 latency SLO | promtool unit tests in CI |
+| Security | restricted Pod Security, read-only rootfs, non-root, NetworkPolicy, secrets never in Git, pinned actions and images | [chart policy tests](tests/chart/test_chart.py) |
 
 - **Service:** FastAPI API + plain HTML/JS UI, PostgreSQL (SQLAlchemy, Alembic migrations), JSON
   logs, Prometheus metrics, liveness/readiness endpoints, unit, integration and chart tests.
-- **Platform:** a local [kind](https://kind.sigs.k8s.io/) cluster, one Helm chart for `dev` and
-  `prod`, Argo CD, Prometheus, Grafana, Loki and Alloy, all brought up by **`make up`**.
-- **Delivery:** GitHub Actions (lint → test → validate → build → scan → publish to GHCR → commit
-  digest). Build once, promote the same digest to prod by pull request, and roll back by restoring
-  the previous digest.
+- **Platform (local):** a [kind](https://kind.sigs.k8s.io/) cluster, one Helm chart for `dev` and
+  `prod`, Argo CD, Prometheus (with SLO rules), Grafana, Loki and Alloy, all brought up by **`make up`**.
+- **Platform (AWS):** the same chart and GitOps folders on EKS with RDS, from `infrastructure/aws`.
+- **Delivery:** GitHub Actions (lint → test → validate → build → scan → publish to GHCR → sign →
+  commit digest). Build once, promote the same digest to prod by pull request, and roll back by
+  restoring the previous digest.
 
 **Reviewer path** (no push access to this repository needed):
 
@@ -162,10 +179,14 @@ A duplicate version returns `409`, invalid input `422`, and a database outage `5
 ## Tests and validation
 
 ```bash
-make lint       # ruff (lint + format), shellcheck
-make test       # unit + integration (throwaway Postgres container, real Alembic migrations) + chart policy tests
-make validate   # helm lint/template for dev and prod + kubeconform (K8s 1.35 + Argo CD CRD schemas)
-make e2e        # against the running cluster: API, UI, Argo CD, Prometheus, Loki, Grafana, pod hardening
+make lint          # ruff (lint + format), shellcheck
+make test          # unit + integration (throwaway Postgres container, real Alembic migrations) + chart policy tests
+make validate      # helm lint/template for dev and prod + kubeconform (K8s 1.35 + Argo CD CRD schemas)
+make rules         # promtool check + unit tests for the SLO alerting rules
+make ansible-test  # ansible-lint, apply the node baseline to a Rocky 9 container twice, assert it is enforced
+make validate-aws  # terraform fmt/validate, Trivy on the Terraform, bootstrap chart + AWS manifests
+make check-all     # everything above that CI runs, locally (no cluster, no AWS account)
+make e2e           # against the running cluster: API, UI, Argo CD, Prometheus, Loki, Grafana, pod hardening
 ```
 
 - **Unit** (no DB): validation rules, liveness vs readiness under a DB outage, 503 without leaking
@@ -175,7 +196,12 @@ make e2e        # against the running cluster: API, UI, Argo CD, Prometheus, Lok
   instances, readiness failing when the schema is missing.
 - **Chart** (`helm template` + assertions): no Secrets rendered, digests pinned, probes,
   requests/limits, restricted security context, grace period > preStop + drain, rollout strategy,
-  sync-wave ordering, per-environment replicas, HPA and log levels.
+  sync-wave ordering, per-environment replicas, HPA and log levels, and the managed-database mode
+  (no in-cluster Postgres, TLS required).
+- **SLO rules** (promtool): no alert on a healthy service, fast-burn page at 20% errors, errors on
+  `/health` ignored by the SLI, page when no replica is available, recording-rule arithmetic.
+- **Ansible** (Rocky Linux 9 container): effective `sshd -T` settings, `visudo -c`, admin in `wheel`,
+  legacy packages absent, file modes; a second run must report `changed=0`.
 
 ## Delivery: release, promote, roll back
 
@@ -202,7 +228,9 @@ schema. Data is never rolled back; that would be a restore from backup.
   2. tests against a Postgres service container (`REQUIRE_DB=1`, so integration tests fail rather
      than skip);
   3. `validate-manifests.sh` and a Trivy config scan;
-  4. an image build tagged `<version>-<sha7>`, a smoke test (read-only, non-root, `/version`,
+  4. **platform**: SLO rule tests, the Ansible baseline against Rocky 9, and the AWS stack
+     (terraform validate, Trivy, kubeconform);
+  5. an image build tagged `<version>-<sha7>`, a smoke test (read-only, non-root, `/version`,
      `alembic history`) and a Trivy vulnerability scan (fails on fixable HIGH/CRITICAL).
 
   A manual run with `simulate_unready: true` builds the failed-rollout drill image instead and
@@ -210,7 +238,8 @@ schema. Data is never rolled back; that would be a restore from backup.
   `make demo-broken-rollout`).
 
   On `main` only, after all of that, **publish** pushes a multi-arch image (with SBOM and
-  provenance) to `ghcr.io/<owner>/release-notes` and commits its digest to
+  provenance) to `ghcr.io/<owner>/release-notes`, **signs it keyless with cosign** (GitHub OIDC
+  identity, no key to leak) and verifies the signature, then commits its digest to
   `gitops/environments/dev/image.yaml`. That commit is made with `GITHUB_TOKEN`, so it does not
   trigger another run, and `paths-ignore` skips image-only commits anyway.
 - **`.github/workflows/gitops-change.yml`** (manual) opens a **pull request** that either promotes
@@ -271,6 +300,48 @@ enforces this); `progressDeadlineSeconds: 120` turns a stuck rollout into a visi
 The demos only act on the local kind cluster: `scripts/lib.sh` pins every kubectl call to
 `--context kind-release-notes`.
 
+## SLOs and alerting
+
+Defined in [`infrastructure/monitoring/prometheus-slo-values.yaml`](infrastructure/monitoring/prometheus-slo-values.yaml)
+and loaded into Prometheus by `make up` (and by Terraform on AWS).
+
+| SLO | Target | Alert |
+|---|---|---|
+| Availability of `/api/releases` (non-5xx) | 99.5% over 30 days | **page** at 14.4x burn (1h and 5m windows), **ticket** at 6x burn (6h and 30m) |
+| Latency | p95 < 250 ms | ticket after 10 min above target |
+| Capacity | at least one Ready pod | page after 2 min with zero available replicas |
+
+Multi-window burn rates (Google SRE workbook) page on fast budget loss without paging on short
+blips. Probes and `/metrics` are outside the SLI so an idle, healthy pod can't mask user errors.
+Alertmanager routing (PagerDuty/Slack) is a per-company decision and is left out; firing alerts are
+visible in the Prometheus UI. `make rules` runs the promtool unit tests.
+
+## Production on AWS
+
+[`infrastructure/aws`](infrastructure/aws/README.md) takes the same chart and the same
+`gitops/environments/` folders to EKS. Terraform creates the VPC (3 AZs, flow logs), an EKS cluster
+(private nodes, IMDSv2, KMS-encrypted secrets, access entries), one RDS PostgreSQL per environment
+(Multi-AZ and deletion protection in prod, password managed by RDS in Secrets Manager), External
+Secrets with a role scoped to those secrets only, Prometheus with the SLO rules, Argo CD, a GitHub
+OIDC role for `terraform plan` in CI, and a monthly budget alert. The app chart switches to the
+managed database with `database.external.host` (chart-tested).
+
+The stack is account-agnostic and **has not been applied**: `make validate-aws` checks it with
+`terraform validate`, Trivy (two findings accepted with reasons in `.trivyignore.yaml`) and
+kubeconform. Cost and apply/destroy steps are in its README.
+
+## Node OS baseline (Ansible)
+
+[`ansible/roles/node_baseline`](ansible/roles/node_baseline) enforces an OS baseline on RHEL 9
+family nodes: key-only SSH via a validated `sshd_config.d` drop-in, wheel-only sudo with logging,
+auditd rules for identity/privilege/SSH changes, kernel hardening sysctls, blacklisted unused
+filesystems, a persistent capped journal, and automatic **security-only** updates. Every control is
+a variable, so an opt-out is visible in review. `ansible/site.yml` rolls it out in 25% batches and
+stops on the first failure.
+
+`make ansible-test` lints it (production profile), applies it to a fresh Rocky Linux 9 container,
+asserts the result, and applies it again: the second run must report `changed=0`.
+
 ## Logs and metrics
 
 - **Grafana → Release Notes**: available replicas, request rate, 5xx ratio, pods per running
@@ -302,13 +373,16 @@ count requests that never reached a pod (refused connections, timeouts).
 ```text
 app/                      FastAPI service (config, db, models, schemas, api, observability) + static UI
 alembic/                  migrations (run by the Argo CD sync-hook Job)
-tests/                    unit/, integration/ (Postgres), chart/ (helm template policy tests)
+tests/                    unit/, integration/ (Postgres), chart/ (helm template policy tests), monitoring/ (promtool)
 Dockerfile                multi-stage, non-root, read-only-rootfs compatible
-helm/release-notes/       the one chart (API, Postgres, migration Job, HPA/PDB, NetworkPolicy)
+helm/release-notes/       the one chart (API, Postgres or external DB, migration Job, HPA/PDB, NetworkPolicy)
 gitops/environments/      one folder per environment: values.yaml + image.yaml (desired state)
 gitops/argocd/            AppProject + ApplicationSet (synced by the root app)
 infrastructure/           kind config, namespaces, Argo CD root app, platform chart values, dashboard,
                           git server (local mode only)
+infrastructure/monitoring/prometheus-slo-values.yaml   SLO recording + alerting rules
+infrastructure/aws/       Terraform for EKS + RDS + External Secrets + Argo CD, bootstrap chart
+ansible/                  node_baseline role, site.yml, example inventory, container test play
 scripts/                  up/down/status, release/promote/rollback, traffic, verify, demo/*
 .github/workflows/        ci.yml, gitops-change.yml
 docs/verification.md      what was executed and the results
@@ -323,12 +397,15 @@ make clean   # also removes the local registry container + its volume and the gi
 
 ## Known limitations
 
-- Postgres is a single instance per environment: persistent, but not HA and not backed up.
-- Secrets are generated by `make up` and live only in the cluster. A real setup would use External
-  Secrets or Sealed Secrets.
-- No TLS, Ingress, alerting rules or SLOs. Grafana allows anonymous read-only viewing on localhost.
-- Code and deployment config share one repository (the assignment asks for one). The Argo CD docs
-  recommend a separate config repo for cleaner history and access control; the CI loop it warns
+- On kind, Postgres is a single instance per environment: persistent, but not HA and not backed up.
+  The AWS stack uses RDS (Multi-AZ and 14-day backups in prod).
+- On kind, secrets are generated by `make up` and live only in the cluster. On AWS they come from
+  Secrets Manager through External Secrets.
+- No TLS or Ingress yet, and no Alertmanager routing (the SLO alerts fire in Prometheus only).
+  Grafana allows anonymous read-only viewing on localhost.
+- The AWS stack is validated and security-scanned but has not been applied to an account.
+- Code and deployment config share one repository to keep the project self-contained. The Argo CD
+  docs recommend a separate config repo for cleaner history and access control; the CI loop it warns
   about is avoided here with `paths-ignore` and `GITHUB_TOKEN` commits.
 - `make release/promote/rollback` merge their own pull request once CI passes; on a team, branch
   protection with a required reviewer would make the merge a human decision.

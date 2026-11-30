@@ -118,4 +118,31 @@ The three commands at the top of the README, run from a fresh clone of GitHub on
 | `make rollback ENV=prod` | back to 1.2.0 and serving it in 35 s |
 | `make e2e` | 38/38 |
 
-Everything in the brief has now been run in both modes; nothing is left unverified.
+Everything in the original scope has now been run in both modes; nothing in it is left unverified.
+
+
+## Platform additions (2026-11-30)
+
+Run on macOS with Docker 29.4, Terraform 1.5.7, ansible-core 2.21.6, ansible-lint 26.11.1,
+promtool 3.5.0 (container), Trivy 0.67.2 (container), kubeconform 0.7.0 (container), all through
+`make check-all` from a clean `.local/`.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint | `make lint` | clean (ruff, shellcheck incl. the new scripts) |
+| Tests | `make test` | **69 passed** (35 unit, 9 integration, 25 chart): +2 unit for `DATABASE_SSLMODE`, +3 chart for the external-database mode |
+| Manifests | `make validate` | 29 resources valid (local stack unchanged) |
+| SLO rules | `make rules` | `promtool check rules`: 6 recording + 4 alerting rules valid; `promtool test rules`: **5/5 scenarios pass** (healthy, fast burn pages, `/health` errors ignored, zero replicas pages, recording arithmetic) |
+| Ansible baseline | `make ansible-test` | ansible-lint **production profile: 0 failures**; first run on a fresh `rockylinux/rockylinux:9` container `changed=14 failed=0` with every assertion passing (`sshd -T`, `visudo -c`, wheel membership, legacy packages absent, file modes); **second run `changed=0 failed=0`** (idempotent) |
+| AWS stack | `make validate-aws` | `terraform fmt -check` and `validate` pass; Trivy config scan of the Terraform including module internals: **0 unaccepted HIGH/CRITICAL** (2 accepted with reasons: EKS public endpoint limited to `api_allowed_cidrs`, node egress via NAT); bootstrap chart 7 objects + app chart with AWS parameters: **19 resources valid** against Kubernetes 1.33 + Argo CD and External Secrets CRD schemas |
+| Workflow | actionlint 1.7.7 | clean after adding the `platform` job and keyless cosign signing |
+
+**Not executed:** `terraform apply` (no AWS account is used by this repository; see
+`infrastructure/aws/README.md` for the apply/destroy procedure and cost) and the cosign signing
+step, which runs only on GitHub Actions for pushes to `main`.
+
+Defects found while adding these:
+1. The role assumed `/etc/sysctl.d` and similar drop-in directories exist; the minimal Rocky image
+   has none. The role now creates them (a real RHEL install would not have caught this).
+2. ansible-lint needs the role's collections installed before it can resolve
+   `ansible.posix.authorized_key`; the test script now installs `requirements.yml` first.

@@ -1,9 +1,10 @@
+{{- if not .Values.database.external.host }}
 # Single-instance PostgreSQL per environment. Persistent (PVC) but NOT highly
 # available: if this pod is down, the API is down. See DECISIONS.md.
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "release-notes.dbHost" . }}
+  name: {{ include "release-notes.dbName" . }}
   labels:
     {{- include "release-notes.labels" . | nindent 4 }}
     app.kubernetes.io/component: database
@@ -23,14 +24,14 @@ spec:
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: {{ include "release-notes.dbHost" . }}
+  name: {{ include "release-notes.dbName" . }}
   labels:
     {{- include "release-notes.labels" . | nindent 4 }}
     app.kubernetes.io/component: database
   annotations:
     argocd.argoproj.io/sync-wave: "0"
 spec:
-  serviceName: {{ include "release-notes.dbHost" . }}
+  serviceName: {{ include "release-notes.dbName" . }}
   replicas: 1
   selector:
     matchLabels:
@@ -127,7 +128,7 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "release-notes.dbHost" . }}
+  name: {{ include "release-notes.dbName" . }}
   labels:
     {{- include "release-notes.labels" . | nindent 4 }}
 spec:
@@ -145,3 +146,4 @@ spec:
       ports:
         - port: 5432
           protocol: TCP
+{{- end }}

@@ -1,0 +1,23 @@
+---
+- name: Restart sshd
+  ansible.builtin.systemd_service:
+    name: sshd
+    state: restarted
+  when: node_baseline_manage_services | bool
+
+- name: Reload sysctl
+  ansible.builtin.command: sysctl --system
+  changed_when: true
+  when: node_baseline_manage_services | bool
+
+- name: Restart journald
+  ansible.builtin.systemd_service:
+    name: systemd-journald
+    state: restarted
+  when: node_baseline_manage_services | bool
+
+# auditd refuses systemctl restart by design; augenrules is the supported path.
+- name: Load audit rules
+  ansible.builtin.command: augenrules --load
+  changed_when: true
+  when: node_baseline_manage_services | bool

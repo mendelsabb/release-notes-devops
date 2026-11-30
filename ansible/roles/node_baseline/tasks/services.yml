@@ -1,0 +1,53 @@
+---
+- name: Persistent, size-capped journal
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/90-baseline.conf
+    content: |
+      # Managed by Ansible (node_baseline)
+      [Journal]
+      Storage=persistent
+      SystemMaxUse={{ node_baseline_journald_max_use }}
+      Compress=yes
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart journald
+
+- name: Audit rules for identity, privilege and SSH changes
+  ansible.builtin.copy:
+    dest: /etc/audit/rules.d/90-baseline.rules
+    content: |
+      ## Managed by Ansible (node_baseline)
+      -w /etc/passwd -p wa -k identity
+      -w /etc/group -p wa -k identity
+      -w /etc/shadow -p wa -k identity
+      -w /etc/sudoers -p wa -k privilege
+      -w /etc/sudoers.d/ -p wa -k privilege
+      -w /etc/ssh/sshd_config -p wa -k sshd
+      -w /etc/ssh/sshd_config.d/ -p wa -k sshd
+      -w /var/log/sudo.log -p wa -k privilege
+      -a always,exit -F arch=b64 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k root-commands
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Load audit rules
+
+- name: Security updates applied automatically
+  ansible.builtin.lineinfile:
+    path: /etc/dnf/automatic.conf
+    regexp: "^{{ item.key }}\\s*="
+    line: "{{ item.key }} = {{ item.value }}"
+    insertafter: "^\\[commands\\]"
+  loop:
+    - { key: upgrade_type, value: "{{ node_baseline_auto_updates }}" }
+    - { key: apply_updates, value: "yes" }
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Enable baseline services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [auditd, chronyd, rsyslog, sshd, dnf-automatic.timer]
+  when: node_baseline_manage_services | bool

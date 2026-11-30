@@ -26,7 +26,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 {{- end }}
 
-{{- define "release-notes.dbHost" -}}{{ .Release.Name }}-db{{- end }}
+{{- define "release-notes.dbHost" -}}
+{{- if .Values.database.external.host -}}{{ .Values.database.external.host }}{{- else -}}{{ .Release.Name }}-db{{- end -}}
+{{- end }}
+
+{{/* Name of the in-cluster PostgreSQL objects (StatefulSet, Service, NetworkPolicy). */}}
+{{- define "release-notes.dbName" -}}{{ .Release.Name }}-db{{- end }}
 
 {{/* Restricted-profile security context shared by app and migration containers. */}}
 {{- define "release-notes.containerSecurityContext" -}}

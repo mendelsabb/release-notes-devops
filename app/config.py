@@ -38,6 +38,8 @@ class Settings:
     db_pool_timeout_s: float = 3.0
     db_connect_timeout_s: int = 3
     db_statement_timeout_ms: int = 5000
+    # libpq sslmode for managed databases (e.g. "verify-full" on RDS); empty = driver default.
+    db_sslmode: str = ""
 
     # Fault injection used only by the "broken rollout" demo image.
     simulate_unready: bool = False
@@ -54,6 +56,7 @@ class Settings:
             host=self.db_host,
             port=self.db_port,
             database=self.db_name,
+            query={"sslmode": self.db_sslmode} if self.db_sslmode else {},
         )
 
     @classmethod
@@ -70,6 +73,7 @@ class Settings:
             db_name=env.get("DATABASE_NAME", "release_notes"),
             db_user=env.get("DATABASE_USER", "release_notes"),
             db_password=env.get("DATABASE_PASSWORD", ""),
+            db_sslmode=env.get("DATABASE_SSLMODE", ""),
             db_pool_size=int(env.get("DB_POOL_SIZE", "5")),
             db_max_overflow=int(env.get("DB_MAX_OVERFLOW", "5")),
             simulate_unready=_bool(env.get("SIMULATE_UNREADY")),

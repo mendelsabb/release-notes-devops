@@ -133,6 +133,8 @@ for env in dev prod; do
   check "$env build info exposes version" prom_has_data "release_notes_build_info{namespace=\"$env\"}"
 done
 check "kube-state-metrics deployment availability" prom_has_data 'kube_deployment_status_replicas_available{deployment="release-notes"}'
+check "SLO alerting rules loaded (4 rules in release-notes-slo)" prom_has_data \
+  'prometheus_rule_group_rules{rule_group=~".*release-notes-slo"} == 4'
 check "p95 latency query returns a value" prom_has_data \
   'histogram_quantile(0.95, sum by (namespace, le) (rate(http_request_duration_seconds_bucket[5m])))'
 

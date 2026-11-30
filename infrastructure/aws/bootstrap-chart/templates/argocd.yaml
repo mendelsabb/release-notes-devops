@@ -1,0 +1,72 @@
+# Same chart, same gitops/environments/<env>/ files as on kind. AWS differences
+# are cluster facts (managed DB, ELB instead of NodePort), passed as Helm
+# parameters from Terraform outputs, so no per-cloud copy of the environment.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: release-notes
+  namespace: argocd
+spec:
+  description: Release Notes environments on EKS
+  sourceRepos:
+    - {{ .Values.gitops.repoURL | quote }}
+  destinations:
+    {{- range $env, $_ := .Values.environments }}
+    - server: https://kubernetes.default.svc
+      namespace: {{ $env }}
+    {{- end }}
+  clusterResourceWhitelist: []
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: release-notes
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          {{- range $env, $cfg := .Values.environments }}
+          - env: {{ $env }}
+            dbHost: {{ $cfg.dbHost | quote }}
+            dbPort: {{ $cfg.dbPort | quote }}
+          {{- end }}
+  template:
+    metadata:
+      name: {{ `release-notes-{{ .env }}` }}
+      labels:
+        environment: {{ `"{{ .env }}"` }}
+    spec:
+      project: release-notes
+      source:
+        repoURL: {{ .Values.gitops.repoURL | quote }}
+        targetRevision: {{ .Values.gitops.revision | quote }}
+        path: helm/release-notes
+        helm:
+          releaseName: release-notes
+          valueFiles:
+            - {{ `"../../gitops/environments/{{ .env }}/values.yaml"` }}
+            - {{ `"../../gitops/environments/{{ .env }}/image.yaml"` }}
+          parameters:
+            - name: database.external.host
+              value: {{ `"{{ .dbHost }}"` }}
+            - name: database.external.port
+              value: {{ `"{{ .dbPort }}"` }}
+            - name: database.external.sslMode
+              value: require
+            - name: service.type
+              value: ClusterIP
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: {{ `"{{ .env }}"` }}
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        retry:
+          limit: 2
+          backoff: { duration: 5s, factor: 2, maxDuration: 30s }
+  syncPolicy:
+    preserveResourcesOnDeletion: true

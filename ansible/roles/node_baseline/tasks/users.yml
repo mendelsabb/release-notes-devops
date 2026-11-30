@@ -1,0 +1,34 @@
+---
+- name: Create administrator accounts
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    groups: [wheel]
+    append: true
+    shell: /bin/bash
+    password: "!"
+    update_password: on_create
+  loop: "{{ node_baseline_admins }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Authorise administrator SSH keys (exclusive)
+  ansible.posix.authorized_key:
+    user: "{{ item.name }}"
+    key: "{{ item.ssh_keys | join('\n') }}"
+    exclusive: true
+  loop: "{{ node_baseline_admins }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Wheel members use sudo with their own session, logged
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/10-baseline
+    content: |
+      # Managed by Ansible (node_baseline)
+      Defaults use_pty
+      Defaults logfile="/var/log/sudo.log"
+      %wheel ALL=(ALL) NOPASSWD: ALL
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s

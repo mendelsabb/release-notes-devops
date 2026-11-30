@@ -1,0 +1,36 @@
+---
+- name: Kernel parameters
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/90-baseline.conf
+    content: |
+      # Managed by Ansible (node_baseline)
+      {% for key, value in node_baseline_sysctl | dictsort %}
+      {{ key }} = {{ value }}
+      {% endfor %}
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload sysctl
+
+- name: Blacklist unused filesystem and storage modules
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/90-baseline-blacklist.conf
+    content: |
+      # Managed by Ansible (node_baseline)
+      {% for module in node_baseline_disabled_kernel_modules %}
+      install {{ module }} /bin/false
+      blacklist {{ module }}
+      {% endfor %}
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Restrict core dumps
+  ansible.builtin.copy:
+    dest: /etc/security/limits.d/90-baseline.conf
+    content: |
+      # Managed by Ansible (node_baseline)
+      * hard core 0
+    owner: root
+    group: root
+    mode: "0644"

@@ -83,9 +83,17 @@ service:
 
 database:
   # Secret with keys "username" and "password". Created outside Git (see
-  # scripts/up.sh); never templated by this chart.
+  # scripts/up.sh; on AWS by External Secrets from the RDS-managed secret);
+  # never templated by this chart.
   existingSecret: release-notes-db
   name: release_notes
+  # Managed database (e.g. RDS). When host is set the in-cluster PostgreSQL
+  # StatefulSet, Service and NetworkPolicy are not rendered.
+  external:
+    host: ""
+    port: 5432
+    # libpq sslmode; RDS: verify-full needs the CA bundle, require is the minimum.
+    sslMode: require
   image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
   storage:
     size: 1Gi

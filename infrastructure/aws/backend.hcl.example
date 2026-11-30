@@ -1,0 +1,7 @@
+# Copy to backend.hcl (git-ignored) and fill in. The bucket and table are
+# created once per account, outside this stack (chicken-and-egg).
+bucket         = "my-org-terraform-state"
+key            = "release-notes/aws/terraform.tfstate"
+region         = "eu-west-1"
+dynamodb_table = "terraform-locks"
+encrypt        = true

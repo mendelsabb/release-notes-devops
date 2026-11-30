@@ -1,0 +1,58 @@
+---
+# OS baseline for RHEL 9 family nodes (RHEL, Rocky, Alma) that run Kubernetes
+# workloads. Every control is a variable so a site can opt out explicitly and
+# the opt-out shows up in Git review.
+
+# Set to false where there is no systemd (container-based tests).
+node_baseline_manage_services: true
+
+node_baseline_packages:
+  - audit
+  - chrony
+  - dnf-automatic
+  - rsyslog
+  - sudo
+  - tar
+  - openssh-server
+
+node_baseline_packages_absent:
+  - telnet
+  - rsh
+  - ypbind
+  - tftp
+
+# Administrators: login by SSH key only, sudo via the wheel group.
+node_baseline_admins: []
+#  - name: alice
+#    ssh_keys:
+#      - "ssh-ed25519 AAAA... alice@laptop"
+
+node_baseline_ssh_port: 22
+node_baseline_ssh_allow_groups: [wheel]
+node_baseline_ssh_client_alive_interval: 300
+node_baseline_ssh_max_auth_tries: 3
+
+# Security updates only, applied automatically; feature updates stay a change.
+node_baseline_auto_updates: security
+
+node_baseline_umask: "027"
+
+node_baseline_sysctl:
+  net.ipv4.conf.all.accept_redirects: 0
+  net.ipv4.conf.default.accept_redirects: 0
+  net.ipv4.conf.all.send_redirects: 0
+  net.ipv4.conf.all.accept_source_route: 0
+  net.ipv4.conf.all.log_martians: 1
+  net.ipv4.icmp_echo_ignore_broadcasts: 1
+  net.ipv4.tcp_syncookies: 1
+  kernel.kptr_restrict: 2
+  kernel.dmesg_restrict: 1
+  fs.protected_hardlinks: 1
+  fs.protected_symlinks: 1
+  # Kubernetes nodes route pod traffic.
+  net.ipv4.ip_forward: 1
+
+# Filesystems nobody on a server needs; loading them is attack surface.
+node_baseline_disabled_kernel_modules: [cramfs, freevxfs, hfs, hfsplus, jffs2, udf, usb-storage]
+
+node_baseline_journald_max_use: 1G

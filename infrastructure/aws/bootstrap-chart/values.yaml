@@ -1,0 +1,14 @@
+# Filled in by Terraform (platform.tf). Defaults here only make `helm template` work in CI.
+region: eu-west-1
+gitops:
+  repoURL: https://github.com/example/release-notes.git
+  revision: main
+environments:
+  dev:
+    dbHost: release-notes-dev.example.eu-west-1.rds.amazonaws.com
+    dbPort: 5432
+    dbSecretArn: arn:aws:secretsmanager:eu-west-1:111122223333:secret:rds!db-dev
+  prod:
+    dbHost: release-notes-prod.example.eu-west-1.rds.amazonaws.com
+    dbPort: 5432
+    dbSecretArn: arn:aws:secretsmanager:eu-west-1:111122223333:secret:rds!db-prod

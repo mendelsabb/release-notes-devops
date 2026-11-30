@@ -1,0 +1,50 @@
+{{- range $env, $cfg := .Values.environments }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $env }}
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# Credentials for this environment's RDS instance, synced from the
+# RDS-managed secret in Secrets Manager (rotated by RDS; refreshed hourly).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: release-notes-db
+  namespace: {{ $env }}
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: aws-secrets-manager
+  target:
+    name: release-notes-db
+    creationPolicy: Owner
+  data:
+    - secretKey: username
+      remoteRef:
+        key: {{ $cfg.dbSecretArn | quote }}
+        property: username
+    - secretKey: password
+      remoteRef:
+        key: {{ $cfg.dbSecretArn | quote }}
+        property: password
+{{- end }}
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: aws-secrets-manager
+spec:
+  provider:
+    aws:
+      service: SecretsManager
+      region: {{ .Values.region }}
+      auth:
+        jwt:
+          serviceAccountRef:
+            name: external-secrets
+            namespace: external-secrets

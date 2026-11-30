@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  role_name: node_baseline
+  namespace: release_notes
+  author: Mendel Sabbagh
+  description: OS baseline (SSH, sudo, audit, kernel, journald, automatic security updates) for RHEL 9 family Kubernetes nodes
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: EL
+      versions: ["9"]
+dependencies: []

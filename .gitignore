@@ -11,3 +11,11 @@ __pycache__/
 
 # Assignment brief (not ours to publish)
 *.pdf
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+infrastructure/aws/terraform.tfvars
+infrastructure/aws/backend.hcl

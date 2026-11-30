@@ -53,7 +53,7 @@ e2e: ## Verify a running stack end to end (API, persistence, metrics, logs, Argo
 	@scripts/verify.sh
 
 ##@ Development
-.PHONY: lint test test-db validate image
+.PHONY: lint test test-db validate rules ansible-test validate-aws check-all image
 lint: ## Ruff lint + format check, shellcheck
 	uv run ruff check .
 	uv run ruff format --check .
@@ -69,6 +69,17 @@ test: ## Unit + integration (throwaway Postgres in Docker) + Helm chart tests
 
 validate: ## Helm lint/template for every environment + schema validation
 	@scripts/validate-manifests.sh
+
+rules: ## promtool check + unit tests for the SLO alerting rules
+	@scripts/check-rules.sh
+
+ansible-test: ## ansible-lint + apply the node baseline to a Rocky 9 container twice (idempotence)
+	@scripts/test-ansible.sh
+
+validate-aws: ## Terraform fmt/validate + Trivy + bootstrap chart and AWS manifests (no AWS account needed)
+	@scripts/validate-aws.sh
+
+check-all: lint test validate rules ansible-test validate-aws ## Everything CI runs, locally
 
 image: ## Build the application image locally
 	docker build -t release-notes:dev --build-arg APP_VERSION=dev --build-arg GIT_SHA=$$(git rev-parse --short HEAD) .

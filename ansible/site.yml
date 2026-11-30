@@ -1,0 +1,12 @@
+---
+# Apply the OS baseline to every node, then report what is enforced.
+# Usage: ansible-playbook -i inventories/example ansible/site.yml --check --diff   (dry run)
+#        ansible-playbook -i inventories/example ansible/site.yml
+- name: OS baseline for Kubernetes nodes
+  hosts: k8s_nodes
+  become: true
+  # Roll out in batches so a bad change stops after the first nodes.
+  serial: "25%"
+  max_fail_percentage: 0
+  roles:
+    - role: node_baseline

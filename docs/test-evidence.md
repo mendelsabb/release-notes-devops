@@ -1,8 +1,8 @@
-# Verification record
+# Test evidence
 
 Everything below was executed on **2026-10-20 and 21** with Docker 29.4, kind 0.33 (Kubernetes 1.35.1),
 Helm 4.1.1 and Argo CD 3.5 (chart 10.10.5), within the resources listed in the README. Unless noted, the numbers come from the final run in a **fresh clone**
-after `make clean` (no cluster, no registry), which is what a reviewer would do. Earlier runs during
+after `make clean` (no cluster, no registry). Earlier runs during
 development gave the same results within the ranges shown.
 
 Two sets of demo runs are recorded: the first full run in local mode (next sections) and the later
@@ -107,7 +107,7 @@ After switching to a root app + ApplicationSet and pointing Argo CD at the GitHu
 | Clean cluster, fresh clone from GitHub, only `make up` (final check before submitting) | Synced/Healthy and serving in **5 min 26 s**, while CI pushed a `deploy(dev)` commit mid-bootstrap; `make e2e` **38/38**. The first attempt found two bugs that only show up when `main` moves during a run (`make up` waiting for an outdated commit; `make e2e` reading the local checkout); both fixed |
 | Remove an environment (runbook, PR #9) | Application deleted in about 10 s, workloads kept (preserveResourcesOnDeletion) until `kubectl delete namespace staging` |
 
-## Reviewer path (local mode, final check)
+## Offline GitOps mode (local mirror, final check)
 
 The three commands at the top of the README, run from a fresh clone of GitHub on a clean cluster:
 
@@ -118,4 +118,38 @@ The three commands at the top of the README, run from a fresh clone of GitHub on
 | `make rollback ENV=prod` | back to 1.2.0 and serving it in 35 s |
 | `make e2e` | 38/38 |
 
-Everything in the brief has now been run in both modes; nothing is left unverified.
+Everything in the original scope has now been run in both modes; nothing in it is left unverified.
+
+
+## Platform additions (2026-11-30)
+
+Run on macOS with Docker 29.4, Terraform 1.5.7, ansible-core 2.21.6, ansible-lint 26.11.1,
+promtool 3.5.0 (container), Trivy 0.67.2 (container), kubeconform 0.7.0 (container), all through
+`make check-all` from a clean `.local/`.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint | `make lint` | clean (ruff, shellcheck incl. the new scripts) |
+| Tests | `make test` | **69 passed** (35 unit, 9 integration, 25 chart): +2 unit for `DATABASE_SSLMODE`, +3 chart for the external-database mode |
+| Manifests | `make validate` | 29 resources valid (local stack unchanged) |
+| SLO rules | `make rules` | `promtool check rules`: 6 recording + 4 alerting rules valid; `promtool test rules`: **5/5 scenarios pass** (healthy, fast burn pages, `/health` errors ignored, zero replicas pages, recording arithmetic) |
+| Ansible baseline | `make ansible-test` | ansible-lint **production profile: 0 failures**; first run on a fresh `rockylinux/rockylinux:9` container `changed=14 failed=0` with every assertion passing (`sshd -T`, `visudo -c`, wheel membership, legacy packages absent, file modes); **second run `changed=0 failed=0`** (idempotent) |
+| AWS stack | `make validate-aws` | `terraform fmt -check` and `validate` pass; Trivy config scan of the Terraform including module internals: **0 unaccepted HIGH/CRITICAL** (2 accepted with reasons: EKS public endpoint limited to `api_allowed_cidrs`, node egress via NAT); bootstrap chart 7 objects + app chart with AWS parameters: **19 resources valid** against Kubernetes 1.33 + Argo CD and External Secrets CRD schemas |
+| Workflow | actionlint 1.7.7 | clean after adding the `platform` job and keyless cosign signing |
+
+**Full stack re-run with the additions** (`make up GITOPS_MODE=local` from a fresh kind cluster, then
+`make e2e`): both environments Synced/Healthy and serving 1.2.0; **39/39 checks passed**, including
+the new one that the 4 SLO alerting rules are loaded in Prometheus (proves the second values file
+reaches the chart through `helm_install`). A 180 s traffic run against prod right after: **7,200
+requests, 0 failed**, p95 26.2 ms (screenshot: `docs/grafana-dashboard.jpg`). Grafana was mapped to
+host port 3333 for this run only because 3000 was taken on the machine.
+
+**Not executed:** `terraform apply` (no AWS account is used by this repository; see
+`infrastructure/aws/README.md` for the apply/destroy procedure and cost) and the cosign signing
+step, which runs only on GitHub Actions for pushes to `main`.
+
+Defects found while adding these:
+1. The role assumed `/etc/sysctl.d` and similar drop-in directories exist; the minimal Rocky image
+   has none. The role now creates them (a real RHEL install would not have caught this).
+2. ansible-lint needs the role's collections installed before it can resolve
+   `ansible.posix.authorized_key`; the test script now installs `requirements.yml` first.

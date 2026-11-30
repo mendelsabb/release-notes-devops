@@ -1,0 +1,87 @@
+# promtool unit tests for the SLO rules (infrastructure/monitoring/prometheus-slo-values.yaml).
+# Run with: scripts/check-rules.sh  (extracts the rule files, then `promtool test rules`).
+rule_files:
+  - recording_rules.yml
+  - alerting_rules.yml
+
+evaluation_interval: 30s
+
+tests:
+  # 10 req/s for 90 minutes with 0 errors: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{namespace="prod",route="/api/releases",method="GET",status="200"}'
+        values: '0+600x90'
+      - series: 'http_requests_total{namespace="prod",route="/api/releases",method="GET",status="500"}'
+        values: '0+0x90'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: ReleaseNotesErrorBudgetFastBurn
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: ReleaseNotesErrorBudgetSlowBurn
+        exp_alerts: []
+
+  # 20% errors for 90 minutes: fast burn (threshold 7.2%) pages.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{namespace="prod",route="/api/releases",method="GET",status="200"}'
+        values: '0+480x90'
+      - series: 'http_requests_total{namespace="prod",route="/api/releases",method="GET",status="500"}'
+        values: '0+120x90'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: ReleaseNotesErrorBudgetFastBurn
+        exp_alerts:
+          - exp_labels:
+              namespace: prod
+              severity: page
+              slo: availability
+            exp_annotations:
+              summary: "prod: Release Notes is burning its error budget 14x too fast"
+              description: "20% of /api/releases requests failed over the last 5m. At this rate 2% of the 30-day budget is gone within an hour."
+              runbook: docs/operations.md#troubleshooting
+
+  # Errors on /health only (not part of the SLI): no alert.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{namespace="prod",route="/api/releases",method="GET",status="200"}'
+        values: '0+600x90'
+      - series: 'http_requests_total{namespace="prod",route="/health",method="GET",status="500"}'
+        values: '0+600x90'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: ReleaseNotesErrorBudgetFastBurn
+        exp_alerts: []
+
+  # Deployment with zero available replicas for 3 minutes pages.
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="prod",deployment="release-notes"}'
+        values: '2 2 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ReleaseNotesNoAvailableReplicas
+        exp_alerts:
+          - exp_labels:
+              namespace: prod
+              deployment: release-notes
+              severity: page
+            exp_annotations:
+              summary: "prod: no Ready Release Notes pods"
+              description: "The Deployment has had zero available replicas for 2 minutes."
+              runbook: docs/operations.md#troubleshooting
+
+  # Recording rule sanity: 25% error ratio is recorded as 0.25.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{namespace="dev",route="/api/releases",method="POST",status="201"}'
+        values: '0+90x20'
+      - series: 'http_requests_total{namespace="dev",route="/api/releases",method="POST",status="503"}'
+        values: '0+30x20'
+    promql_expr_test:
+      - expr: namespace:release_notes_errors:ratio_rate5m
+        eval_time: 20m
+        exp_samples:
+          - labels: 'namespace:release_notes_errors:ratio_rate5m{namespace="dev"}'
+            value: 0.25

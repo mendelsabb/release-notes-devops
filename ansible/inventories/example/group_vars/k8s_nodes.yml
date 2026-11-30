@@ -1,0 +1,6 @@
+---
+ansible_user: ec2-user
+node_baseline_admins:
+  - name: platform-admin
+    ssh_keys:
+      - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyReplaceMe platform-admin"

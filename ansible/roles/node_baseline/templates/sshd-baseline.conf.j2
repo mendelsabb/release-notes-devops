@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+Port {{ node_baseline_ssh_port }}
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+AllowGroups {{ node_baseline_ssh_allow_groups | join(' ') }}
+MaxAuthTries {{ node_baseline_ssh_max_auth_tries }}
+LoginGraceTime 30
+ClientAliveInterval {{ node_baseline_ssh_client_alive_interval }}
+ClientAliveCountMax 2
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding no
+PermitUserEnvironment no
+LogLevel VERBOSE

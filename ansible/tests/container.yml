@@ -1,0 +1,77 @@
+---
+# Test play: the role against a Rocky Linux 9 container (no systemd, so services
+# and handlers are skipped; every file-level control is applied and checked).
+- name: Apply node_baseline in a container
+  hosts: baseline_test
+  gather_facts: true
+  vars:
+    node_baseline_manage_services: false
+    node_baseline_admins:
+      - name: platform-admin
+        ssh_keys: ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKeyOnly platform-admin"]
+  roles:
+    - role: node_baseline
+
+- name: Verify the baseline is in force
+  hosts: baseline_test
+  gather_facts: false
+  tasks:
+    - name: Read the effective sshd configuration
+      ansible.builtin.command: /usr/sbin/sshd -T -C user=platform-admin,host=test,addr=127.0.0.1
+      register: sshd_effective
+      changed_when: false
+
+    - name: Assert sshd settings
+      ansible.builtin.assert:
+        that:
+          - "'permitrootlogin no' in sshd_effective.stdout"
+          - "'passwordauthentication no' in sshd_effective.stdout"
+          - "'allowgroups wheel' in sshd_effective.stdout"
+          - "'maxauthtries 3' in sshd_effective.stdout"
+          - "'x11forwarding no' in sshd_effective.stdout"
+        quiet: true
+
+    - name: Sudoers file is valid
+      ansible.builtin.command: /usr/sbin/visudo -c
+      changed_when: false
+
+    - name: Read admin account
+      ansible.builtin.getent:
+        database: group
+        key: wheel
+
+    - name: Assert admin is in wheel
+      ansible.builtin.assert:
+        that:
+          - "'platform-admin' in ansible_facts.getent_group.wheel[2]"
+        quiet: true
+
+    - name: Gather installed packages
+      ansible.builtin.package_facts:
+
+    - name: Assert legacy packages are absent
+      ansible.builtin.assert:
+        that: "item not in ansible_facts.packages"
+        quiet: true
+      loop: [telnet, rsh, tftp, ypbind]
+
+    - name: Baseline files present with tight permissions
+      ansible.builtin.stat:
+        path: "{{ item.path }}"
+      register: baseline_files
+      loop:
+        - { path: /etc/ssh/sshd_config.d/00-baseline.conf, mode: "0600" }
+        - { path: /etc/sudoers.d/10-baseline, mode: "0440" }
+        - { path: /etc/audit/rules.d/90-baseline.rules, mode: "0600" }
+        - { path: /etc/sysctl.d/90-baseline.conf, mode: "0644" }
+        - { path: /etc/modprobe.d/90-baseline-blacklist.conf, mode: "0644" }
+
+    - name: Assert file modes
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.mode == item.item.mode
+        quiet: true
+      loop: "{{ baseline_files.results }}"
+      loop_control:
+        label: "{{ item.item.path }}"

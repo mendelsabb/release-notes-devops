@@ -1,0 +1,5 @@
+apiVersion: v2
+name: release-notes-bootstrap
+description: AWS wiring for Release Notes - namespaces, DB secrets from Secrets Manager, Argo CD ApplicationSet
+type: application
+version: 0.1.0

@@ -1,0 +1,13 @@
+# Accepted Trivy findings for infrastructure/aws, each with the reason.
+# Everything else at HIGH/CRITICAL fails scripts/validate-aws.sh and CI.
+misconfigurations:
+  - id: AVD-AWS-0040
+    statement: >-
+      EKS public API endpoint is on, but restricted to var.api_allowed_cidrs
+      (office/VPN) and nodes use the private endpoint. Fully private needs a
+      bastion or VPN into the VPC, out of scope for this stack.
+  - id: AVD-AWS-0104
+    statement: >-
+      Node egress to 0.0.0.0/0 goes through the NAT gateway and is needed for
+      image pulls (ghcr.io) and AWS APIs. Production would add VPC endpoints
+      (ECR, S3, STS, Secrets Manager) and an egress firewall.

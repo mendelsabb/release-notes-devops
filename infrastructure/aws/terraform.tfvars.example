@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+owner               = "platform-team"
+region              = "eu-west-1"
+api_allowed_cidrs   = ["203.0.113.0/24"] # office / VPN egress
+budget_alert_emails = ["platform-team@example.com"]
+monthly_budget_usd  = 150
+
+# Production: one NAT per AZ.
+# single_nat_gateway = false

@@ -9,9 +9,10 @@ require_cmd docker
 require_cmd ansible-playbook
 require_cmd ansible-lint
 
-ROCKY_IMAGE=rockylinux/rockylinux:9
+ROCKY_IMAGE=rockylinux/rockylinux:9@sha256:bb5755f96bec05ff26165e779ec843d7167544be9e50770508f307019a6d05c4
 name=baseline-test
 trap 'docker rm -f "$name" >/dev/null 2>&1' EXIT
+mkdir -p "$ROOT/.local"
 cd "$ROOT/ansible"
 
 ansible-galaxy collection install -r requirements.yml >/dev/null

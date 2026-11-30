@@ -122,7 +122,7 @@ helm_install() {
   local extra=() f
   for f in "${@:7}"; do extra+=(-f "$f"); done
   h upgrade --install "$1" "$4" --repo "$3" --version "$5" \
-    --namespace "$2" -f "$6" "${extra[@]}" --wait --timeout 10m >"$LOG_DIR/helm-$1.log" 2>&1
+    --namespace "$2" -f "$6" ${extra[@]+"${extra[@]}"} --wait --timeout 10m >"$LOG_DIR/helm-$1.log" 2>&1
 }
 
 install_platform() {

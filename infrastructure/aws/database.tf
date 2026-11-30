@@ -57,15 +57,16 @@ resource "aws_db_instance" "app" {
   parameter_group_name   = aws_db_parameter_group.postgres.name
   publicly_accessible    = false
 
-  backup_retention_period      = each.key == "prod" ? 14 : 1
-  backup_window                = "02:00-03:00"
-  maintenance_window           = "sun:03:30-sun:04:30"
-  auto_minor_version_upgrade   = true
-  copy_tags_to_snapshot        = true
-  deletion_protection          = each.value.deletion_protection
-  skip_final_snapshot          = !each.value.deletion_protection
-  final_snapshot_identifier    = each.value.deletion_protection ? "${var.name}-${each.key}-final" : null
-  performance_insights_enabled = true
+  backup_retention_period    = each.key == "prod" ? 14 : 1
+  backup_window              = "02:00-03:00"
+  maintenance_window         = "sun:03:30-sun:04:30"
+  auto_minor_version_upgrade = true
+  copy_tags_to_snapshot      = true
+  deletion_protection        = each.value.deletion_protection
+  skip_final_snapshot        = !each.value.deletion_protection
+  final_snapshot_identifier  = each.value.deletion_protection ? "${var.name}-${each.key}-final" : null
+  # Not offered on the smallest burstable classes; on for everything larger.
+  performance_insights_enabled = !can(regex("\\.(micro|small)$", each.value.db_instance_class))
 
   enabled_cloudwatch_logs_exports = ["postgresql"]
 }

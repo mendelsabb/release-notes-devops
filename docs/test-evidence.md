@@ -1,8 +1,8 @@
-# Verification record
+# Test evidence
 
 Everything below was executed on **2026-10-20 and 21** with Docker 29.4, kind 0.33 (Kubernetes 1.35.1),
 Helm 4.1.1 and Argo CD 3.5 (chart 10.10.5), within the resources listed in the README. Unless noted, the numbers come from the final run in a **fresh clone**
-after `make clean` (no cluster, no registry), which is what a reviewer would do. Earlier runs during
+after `make clean` (no cluster, no registry). Earlier runs during
 development gave the same results within the ranges shown.
 
 Two sets of demo runs are recorded: the first full run in local mode (next sections) and the later
@@ -107,7 +107,7 @@ After switching to a root app + ApplicationSet and pointing Argo CD at the GitHu
 | Clean cluster, fresh clone from GitHub, only `make up` (final check before submitting) | Synced/Healthy and serving in **5 min 26 s**, while CI pushed a `deploy(dev)` commit mid-bootstrap; `make e2e` **38/38**. The first attempt found two bugs that only show up when `main` moves during a run (`make up` waiting for an outdated commit; `make e2e` reading the local checkout); both fixed |
 | Remove an environment (runbook, PR #9) | Application deleted in about 10 s, workloads kept (preserveResourcesOnDeletion) until `kubectl delete namespace staging` |
 
-## Reviewer path (local mode, final check)
+## Offline GitOps mode (local mirror, final check)
 
 The three commands at the top of the README, run from a fresh clone of GitHub on a clean cluster:
 

@@ -144,6 +144,15 @@ reaches the chart through `helm_install`). A 180 s traffic run against prod righ
 requests, 0 failed**, p95 26.2 ms (screenshot: `docs/grafana-dashboard.jpg`). Grafana was mapped to
 host port 3333 for this run only because 3000 was taken on the machine.
 
+**On GitHub Actions** (PR #10 and the merge to `main`, 2026-11-30): every job green, including the
+new `platform` job (SLO rules, Ansible on Rocky 9, AWS validation) and, on `main`, publish with the
+first keyless cosign signature and its verification:
+[PR run](https://github.com/mendelsabb/release-notes-devops/actions/runs/46428202904) ·
+[main run](https://github.com/mendelsabb/release-notes-devops/actions/runs/46429455344).
+The PR's first run was blocked by the Trivy image gate (4 HIGH Debian CVEs published after the base
+image was built: apt, zlib, zstd); fixed by moving to Python 3.12.16-slim and applying Debian security
+updates at build time.
+
 **Not executed:** `terraform apply` (no AWS account is used by this repository; see
 `infrastructure/aws/README.md` for the apply/destroy procedure and cost) and the cosign signing
 step, which runs only on GitHub Actions for pushes to `main`.
